@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { StatusBadge, CategoryBadge, PriorityBadge } from "../components/StatusBadge";
+import { EvidenceRenderer } from "../components/EvidenceRenderer";
 import { Button } from "../components/ui/button";
 import {
   ChartBar, ClockCountdown, Spinner, CheckCircle, FilePlus, ArrowRight, Sparkle,
@@ -114,6 +115,7 @@ export default function DashboardPage() {
                     <StatusBadge status={c.status} />
                   </div>
                 </div>
+                <EvidenceRenderer attachments={c.attachments} />
                 {c.ai_status === "done" && c.ai_reasoning && (
                   <div className="mt-2 text-xs text-emerald-300/70 flex items-start gap-1.5">
                     <Sparkle size={11} weight="fill" className="text-emerald-400 mt-0.5 shrink-0" />

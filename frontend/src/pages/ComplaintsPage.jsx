@@ -11,11 +11,42 @@ import {
 import { Textarea } from "../components/ui/textarea";
 import { Label } from "../components/ui/label";
 import { toast } from "sonner";
-import { MagnifyingGlass, ArrowsDownUp, Trash, PencilSimple, Sparkle, ArrowsClockwise } from "@phosphor-icons/react";
+import { MagnifyingGlass, ArrowsDownUp, Trash, PencilSimple, Sparkle, ArrowsClockwise, Clock } from "@phosphor-icons/react";
+import { EvidenceRenderer } from "../components/EvidenceRenderer";
+import { EditComplaintDialog } from "../components/EditComplaintDialog";
 
 const STATUSES = ["All", "Pending", "In Progress", "Resolved"];
 const CATS = ["All", "IT", "Hostel", "Academic", "Library", "Mess", "Transport"];
 const PRIORITIES = ["All", "Critical", "High", "Medium", "Low", "Unrated"];
+
+const CountdownTimer = ({ createdAt }) => {
+  const [timeLeft, setTimeLeft] = useState("");
+
+  useEffect(() => {
+    const update = () => {
+      const start = new Date(createdAt).getTime();
+      const now = new Date().getTime();
+      const diff = 10 * 60 * 1000 - (now - start);
+      if (diff <= 0) {
+        setTimeLeft("Expired");
+        return;
+      }
+      const mins = Math.floor(diff / 60000);
+      const secs = Math.floor((diff % 60000) / 1000);
+      setTimeLeft(`${mins}:${secs < 10 ? '0' : ''}${secs}`);
+    };
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [createdAt]);
+
+  if (timeLeft === "Expired") return <span className="text-rose-500 font-medium">Edit expired</span>;
+  return (
+    <span className="text-amber-400 flex items-center gap-1 font-medium">
+      <Clock size={12} weight="fill" /> Edit ends in {timeLeft}
+    </span>
+  );
+};
 
 export default function ComplaintsPage() {
   const { user } = useAuth();
@@ -30,9 +61,12 @@ export default function ComplaintsPage() {
   const [sortBy, setSortBy] = useState(isStaff ? "urgency_score" : "created_at");
   const [order, setOrder] = useState("desc");
 
-  // status update dialog
+  // status update dialog (staff)
   const [editing, setEditing] = useState(null);
   const [draft, setDraft] = useState({ status: "Pending", response: "" });
+
+  // general edit dialog (student)
+  const [editingStudent, setEditingStudent] = useState(null);
 
   const pollRef = useRef(null);
 
@@ -255,6 +289,7 @@ export default function ComplaintsPage() {
                         <span className="line-clamp-2"><span className="text-slate-500">AI:</span> {c.ai_reasoning}</span>
                       </div>
                     )}
+                    <EvidenceRenderer attachments={c.attachments} />
                     {c.ai_tags?.length > 0 && (
                       <div className="mt-1.5 flex flex-wrap gap-1">
                         {c.ai_tags.slice(0, 4).map((t) => (
@@ -300,6 +335,19 @@ export default function ComplaintsPage() {
                             <ArrowsClockwise size={14} />
                           </Button>
                         </>
+                      )}
+                      {!isStaff && user?.id === c.user_id && c.status === "Pending" && (
+                        <div className="flex flex-col items-end gap-1.5 mr-2">
+                          <CountdownTimer createdAt={c.created_at} />
+                          {new Date().getTime() - new Date(c.created_at).getTime() < 10 * 60 * 1000 && (
+                            <Button size="sm" variant="outline"
+                              className="border-slate-700 hover:bg-slate-800 h-8"
+                              onClick={() => setEditingStudent(c)}
+                              data-testid={`edit-student-${c.id}`}>
+                              <PencilSimple size={14} className="mr-1" /> Edit
+                            </Button>
+                          )}
+                        </div>
                       )}
                       {(user?.role === "admin" || (user?.role === "student" && c.status === "Pending" && c.user_id === user?.id)) && (
                         <Button size="sm" variant="ghost"
@@ -361,6 +409,15 @@ export default function ComplaintsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <EditComplaintDialog 
+        complaint={editingStudent}
+        open={!!editingStudent}
+        onOpenChange={(o) => !o && setEditingStudent(null)}
+        onUpdated={(updated) => {
+          setItems(p => p.map(x => x.id === updated.id ? updated : x));
+        }}
+      />
     </div>
   );
 }

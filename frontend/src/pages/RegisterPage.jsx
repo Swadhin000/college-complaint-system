@@ -3,6 +3,7 @@ import { Link, Navigate } from "react-router-dom";
 import { ArrowRight, ShieldStar } from "@phosphor-icons/react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
+import { PasswordInput } from "../components/ui/password-input";
 import { Label } from "../components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { useAuth } from "../context/AuthContext";
@@ -64,7 +65,7 @@ export default function RegisterPage() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="password" className="text-slate-200">Password</Label>
-              <Input id="password" type="password" required minLength={6} value={form.password}
+              <PasswordInput id="password" required minLength={6} value={form.password}
                 onChange={update("password")}
                 data-testid="register-password-input"
                 className="bg-slate-900 border-slate-800 h-11" placeholder="At least 6 characters" />

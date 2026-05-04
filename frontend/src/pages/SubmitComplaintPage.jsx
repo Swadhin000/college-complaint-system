@@ -76,12 +76,19 @@ export default function SubmitComplaintPage() {
     });
 
     try {
-      await api.post("/complaints", formData, {
-        headers: { "Content-Type": "multipart/form-data" }
-      });
+      await api.post("/complaints", formData);
       toast.success("Complaint submitted successfully");
       navigate("/complaints");
     } catch (e) {
+      console.error("Submission failed:", e);
+      if (e.response) {
+        console.error("Response data:", e.response.data);
+        console.error("Response status:", e.response.status);
+      } else if (e.request) {
+        console.error("Request was made but no response received:", e.request);
+      } else {
+        console.error("Error setting up request:", e.message);
+      }
       toast.error(formatApiError(e.response?.data?.detail) || e.message);
     } finally {
       setSubmitting(false);

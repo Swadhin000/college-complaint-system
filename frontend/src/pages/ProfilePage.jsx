@@ -5,6 +5,7 @@ import { api, formatApiError } from "../lib/api";
 import { Avatar, AvatarFallback } from "../components/ui/avatar";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
+import { PasswordInput } from "../components/ui/password-input";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -192,8 +193,7 @@ export default function ProfilePage() {
           <form onSubmit={handleChangePassword} className="space-y-4 py-4">
             <div className="space-y-2">
               <Label className="text-sm font-medium text-slate-300">Current Password</Label>
-              <Input 
-                type="password" 
+              <PasswordInput 
                 required
                 className="bg-slate-950 border-slate-800 text-slate-100 focus:ring-sky-500/20"
                 value={pwData.current}
@@ -202,8 +202,7 @@ export default function ProfilePage() {
             </div>
             <div className="space-y-2">
               <Label className="text-sm font-medium text-slate-300">New Password</Label>
-              <Input 
-                type="password" 
+              <PasswordInput 
                 required
                 className="bg-slate-950 border-slate-800 text-slate-100 focus:ring-sky-500/20"
                 value={pwData.new}
@@ -212,8 +211,7 @@ export default function ProfilePage() {
             </div>
             <div className="space-y-2">
               <Label className="text-sm font-medium text-slate-300">Confirm New Password</Label>
-              <Input 
-                type="password" 
+              <PasswordInput 
                 required
                 className="bg-slate-950 border-slate-800 text-slate-100 focus:ring-sky-500/20"
                 value={pwData.confirm}

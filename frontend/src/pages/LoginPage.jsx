@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
-import { Eye, EyeSlash, ShieldStar, ArrowRight } from "@phosphor-icons/react";
+import { ShieldStar, ArrowRight } from "@phosphor-icons/react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
+import { PasswordInput } from "../components/ui/password-input";
 import { Label } from "../components/ui/label";
 import { useAuth } from "../context/AuthContext";
 import { toast } from "sonner";
@@ -13,7 +14,6 @@ export default function LoginPage() {
   const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPw, setShowPw] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   if (user) return <Navigate to={location.state?.from?.pathname || "/dashboard"} replace />;
@@ -72,27 +72,15 @@ export default function LoginPage() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="password" className="text-slate-200">Password</Label>
-              <div className="relative">
-                <Input
-                  id="password"
-                  type={showPw ? "text" : "password"}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  data-testid="login-password-input"
-                  className="bg-slate-900 border-slate-800 focus-visible:ring-emerald-500/40 h-11 pr-11"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPw((s) => !s)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
-                  data-testid="toggle-password"
-                  aria-label="Toggle password"
-                >
-                  {showPw ? <EyeSlash size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
+              <PasswordInput
+                id="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                data-testid="login-password-input"
+                className="bg-slate-900 border-slate-800 focus-visible:ring-emerald-500/40 h-11"
+              />
             </div>
 
             <Button

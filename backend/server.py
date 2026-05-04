@@ -1,3 +1,4 @@
+print("\n\n>>> SERVER LOADING <<<\n\n")
 from dotenv import load_dotenv
 from pathlib import Path
 
@@ -61,6 +62,25 @@ db = client[DB_NAME]
 
 app = FastAPI(title="College Complaint Management API")
 
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    logger.info(f"REQUEST: {request.method} {request.url}")
+    try:
+        response = await call_next(request)
+        logger.info(f"RESPONSE: {response.status_code}")
+        return response
+    except Exception as e:
+        logger.error(f"REQUEST ERROR: {e}")
+        raise
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    logger.error(f"GLOBAL ERROR: {exc}", exc_info=True)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal Server Error", "error": str(exc)},
+    )
+
 # Ensure upload directory exists
 UPLOAD_DIR = ROOT_DIR / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
@@ -76,17 +96,19 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("ccms")
 
 # Configure CORS early so preflight requests are handled before any routing redirects.
-raw_origins = os.environ.get("CORS_ORIGINS", "http://localhost:3000")
+raw_origins = os.environ.get("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
 origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
+print(f">>> CORS ORIGINS: {origins}")
+logger.info(f"CORS origins configured: {origins}")
 if "*" in origins:
     logger.warning("CORS_ORIGINS contains '*'. Credentials may be rejected by browsers.")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_credentials=True,
-    allow_origins=origins,
-    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "Accept", "Origin", "X-Requested-With"],
+    allow_credentials=False,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
@@ -347,11 +369,12 @@ async def create_complaint(
             continue
             
         file_id = str(uuid.uuid4())
-        filename = f"{file_id}_{file.filename}"
+        filename = f"{file_id}.{ext}"
         file_path = UPLOAD_DIR / filename
         
         with open(file_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
+            await file.seek(0)
             
         saved_attachments.append(f"/uploads/{filename}")
 
@@ -482,6 +505,77 @@ async def update_status(
     result.setdefault("ai_reasoning", None)
     result.setdefault("ai_tags", [])
     result.setdefault("ai_status", "pending")
+    result.setdefault("attachments", [])
+    return ComplaintOut(**result)
+
+
+@api_router.patch("/complaints/{cid}", response_model=ComplaintOut)
+async def update_complaint(
+    cid: str,
+    background_tasks: BackgroundTasks,
+    title: str = Form(...),
+    description: str = Form(...),
+    category: str = Form(...),
+    attachments: List[UploadFile] = File([]),
+    user: dict = Depends(get_current_user),
+):
+    existing = await db.complaints.find_one({"id": cid})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Complaint not found")
+    
+    if user["role"] != "student" or existing["user_id"] != user["id"]:
+        raise HTTPException(status_code=403, detail="Not authorized to edit this complaint")
+    
+    # Check 10-minute limit
+    created_at = datetime.fromisoformat(existing["created_at"])
+    now = datetime.now(timezone.utc)
+    if (now - created_at) > timedelta(minutes=10):
+        raise HTTPException(status_code=403, detail="Edit time expired (10-minute limit)")
+
+    saved_attachments = existing.get("attachments", [])
+    for file in attachments:
+        if not file.filename:
+            continue
+        ext = file.filename.split(".")[-1].lower()
+        if ext not in ("jpg", "jpeg", "png", "mp4", "mov"):
+            continue
+            
+        file_id = str(uuid.uuid4())
+        filename = f"{file_id}.{ext}"
+        file_path = UPLOAD_DIR / filename
+        
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+            await file.seek(0)
+            
+        saved_attachments.append(f"/uploads/{filename}")
+
+    update_doc = {
+        "title": title,
+        "description": description,
+        "category": category,
+        "attachments": saved_attachments,
+        "updated_at": now_iso(),
+    }
+    
+    # If title, description, or category changed, re-run AI triage
+    ai_needed = (
+        title != existing["title"] or 
+        description != existing["description"] or 
+        category != existing["category"]
+    )
+    
+    if ai_needed:
+        update_doc["ai_status"] = "pending"
+
+    result = await db.complaints.find_one_and_update(
+        {"id": cid}, {"$set": update_doc}, return_document=True
+    )
+    result.pop("_id", None)
+    
+    if ai_needed:
+        background_tasks.add_task(run_ai_triage, cid, title, description, category)
+        
     return ComplaintOut(**result)
 
 
@@ -612,9 +706,3 @@ async def on_shutdown():
 
 
 app.include_router(api_router)
-
-# Ensure preflight (OPTIONS) returns JSON response body (some clients expect JSON).
-@app.options("/{rest_of_path:path}")
-async def preflight_handler(rest_of_path: str, request: Request):
-    return JSONResponse(content={}, status_code=200)
-
