@@ -7,6 +7,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { Button } from "./ui/button";
 import { Avatar, AvatarFallback } from "./ui/avatar";
+import ContactButton from "./ContactButton";
 
 const baseNav = [
   { to: "/dashboard", label: "Dashboard", icon: House, testid: "nav-dashboard" },
@@ -170,6 +171,7 @@ export default function Layout() {
         <main className="flex-1 px-4 md:px-8 py-6 md:py-8 fade-in">
           <Outlet />
         </main>
+        <ContactButton />
       </div>
     </div>
   );
