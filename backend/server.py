@@ -14,8 +14,10 @@ import certifi
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional, Literal
 
-from fastapi import FastAPI, APIRouter, HTTPException, Depends, Request, Query, BackgroundTasks
+import shutil
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, Request, Query, BackgroundTasks, File, UploadFile, Form
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field, EmailStr
@@ -58,6 +60,14 @@ client = AsyncIOMotorClient(MONGO_URL, **client_kwargs)
 db = client[DB_NAME]
 
 app = FastAPI(title="College Complaint Management API")
+
+# Ensure upload directory exists
+UPLOAD_DIR = ROOT_DIR / "uploads"
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+# Mount static files for uploads
+app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
+
 # Disable automatic redirect-on-trailing-slash to avoid 307/308 redirects
 # for preflight requests (browsers disallow redirects for CORS preflight).
 api_router = APIRouter(prefix="/api", redirect_slashes=False)
@@ -138,6 +148,15 @@ class AuthOut(BaseModel):
     user: UserOut
 
 
+class NameUpdate(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=6)
+
+
 class ComplaintCreate(BaseModel):
     title: str = Field(min_length=3, max_length=120)
     description: str = Field(min_length=5, max_length=2000)
@@ -166,6 +185,7 @@ class ComplaintOut(BaseModel):
     ai_reasoning: Optional[str] = None
     ai_tags: List[str] = []
     ai_status: str = "pending"
+    attachments: List[str] = []
 
 
 class RoleUpdate(BaseModel):
@@ -243,6 +263,48 @@ async def me(user: dict = Depends(get_current_user)):
     return UserOut(**{k: user[k] for k in ("id", "name", "email", "role", "created_at")})
 
 
+@api_router.patch("/auth/me", response_model=UserOut)
+async def update_profile(body: NameUpdate, user: dict = Depends(get_current_user)):
+    res = await db.users.find_one_and_update(
+        {"id": user["id"]},
+        {"$set": {"name": body.name}},
+        return_document=True,
+        projection={"_id": 0, "password_hash": 0}
+    )
+    if not res:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    # Also update user_name in complaints submitted by this user
+    await db.complaints.update_many(
+        {"user_id": user["id"]},
+        {"$set": {"user_name": body.name}}
+    )
+    
+    return UserOut(**res)
+
+
+@api_router.post("/auth/change-password")
+async def change_password(body: PasswordChange, user: dict = Depends(get_current_user)):
+    # Fetch user with password_hash
+    db_user = await db.users.find_one({"id": user["id"]})
+    if not db_user or not verify_password(body.current_password, db_user["password_hash"]):
+        raise HTTPException(status_code=400, detail="Invalid current password")
+    
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$set": {"password_hash": hash_password(body.new_password)}}
+    )
+    return {"message": "Password updated successfully"}
+
+
+@api_router.delete("/auth/me")
+async def delete_my_account(user: dict = Depends(get_current_user)):
+    # We could also delete their complaints, but usually we keep them or anonymize.
+    # For now, let's just delete the user.
+    await db.users.delete_one({"id": user["id"]})
+    return {"message": "Account deleted successfully"}
+
+
 # ---------- Complaint Routes ----------
 async def run_ai_triage(complaint_id: str, title: str, description: str, category: str):
     """Background task: analyze complaint with AI, then persist results."""
@@ -262,22 +324,45 @@ async def run_ai_triage(complaint_id: str, title: str, description: str, categor
 
 @api_router.post("/complaints", response_model=ComplaintOut)
 async def create_complaint(
-    body: ComplaintCreate,
     background_tasks: BackgroundTasks,
+    title: str = Form(...),
+    description: str = Form(...),
+    category: str = Form(...),
+    attachments: List[UploadFile] = File([]),
     user: dict = Depends(get_current_user),
 ):
     if user["role"] != "student":
         raise HTTPException(status_code=403, detail="Only students can submit complaints")
+    
     cid = str(uuid.uuid4())
     ts = now_iso()
+    
+    saved_attachments = []
+    for file in attachments:
+        if not file.filename:
+            continue
+        # Check file extension
+        ext = file.filename.split(".")[-1].lower()
+        if ext not in ("jpg", "jpeg", "png", "mp4", "mov"):
+            continue
+            
+        file_id = str(uuid.uuid4())
+        filename = f"{file_id}_{file.filename}"
+        file_path = UPLOAD_DIR / filename
+        
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+            
+        saved_attachments.append(f"/uploads/{filename}")
+
     doc = {
         "id": cid,
         "user_id": user["id"],
         "user_name": user["name"],
         "user_email": user["email"],
-        "title": body.title,
-        "description": body.description,
-        "category": body.category,
+        "title": title,
+        "description": description,
+        "category": category,
         "status": "Pending",
         "response": None,
         "created_at": ts,
@@ -287,10 +372,11 @@ async def create_complaint(
         "ai_reasoning": None,
         "ai_tags": [],
         "ai_status": "pending",
+        "attachments": saved_attachments,
     }
     await db.complaints.insert_one(doc)
     doc.pop("_id", None)
-    background_tasks.add_task(run_ai_triage, cid, body.title, body.description, body.category)
+    background_tasks.add_task(run_ai_triage, cid, title, description, category)
     return ComplaintOut(**doc)
 
 
