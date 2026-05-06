@@ -12,6 +12,7 @@ import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { Label } from "./ui/label";
 import { toast } from "sonner";
+import { api, formatApiError } from "../lib/api";
 
 export default function ContactModal({ isOpen, onClose }) {
   const [formData, setFormData] = useState({
@@ -19,24 +20,36 @@ export default function ContactModal({ isOpen, onClose }) {
     email: "",
     message: "",
   });
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    console.log("Contact Form Submitted:", formData);
+    setIsSubmitting(true);
     
-    // Show success message
-    toast.success("Message sent successfully!", {
-      description: "We'll get back to you soon.",
-    });
+    try {
+      await api.post("/contact", formData);
+      
+      // Show success message
+      toast.success("Message sent successfully!", {
+        description: "We'll get back to you soon.",
+      });
 
-    // Reset form and close modal
-    setFormData({ name: "", email: "", message: "" });
-    onClose();
+      // Reset form and close modal
+      setFormData({ name: "", email: "", message: "" });
+      onClose();
+    } catch (error) {
+      console.error("Contact Form Error:", error);
+      toast.error("Failed to send message", {
+        description: formatApiError(error.response?.data?.detail),
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -119,9 +132,10 @@ export default function ContactModal({ isOpen, onClose }) {
             </Button>
             <Button
               type="submit"
+              disabled={isSubmitting}
               className="bg-emerald-600 hover:bg-emerald-500 text-white border-none shadow-lg shadow-emerald-900/20"
             >
-              Submit
+              {isSubmitting ? "Sending..." : "Submit"}
             </Button>
           </DialogFooter>
         </form>

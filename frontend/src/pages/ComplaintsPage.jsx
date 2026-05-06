@@ -16,7 +16,7 @@ import { EvidenceRenderer } from "../components/EvidenceRenderer";
 import { EditComplaintDialog } from "../components/EditComplaintDialog";
 
 const STATUSES = ["All", "Pending", "In Progress", "Resolved"];
-const CATS = ["All", "IT", "Hostel", "Academic", "Library", "Mess", "Transport"];
+const CATS = ["All", "Women Safety", "Anti Ragging", "Security", "Infrastructure", "Medical Emergency", "Discipline", "Examination", "Others"];
 const PRIORITIES = ["All", "Critical", "High", "Medium", "Low", "Unrated"];
 
 const CountdownTimer = ({ createdAt }) => {
@@ -185,7 +185,7 @@ export default function ComplaintsPage() {
             <SelectTrigger className="bg-slate-950 border-slate-800 h-10" data-testid="filter-priority">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent className="bg-slate-900 border-slate-800">
+            <SelectContent position="popper" side="bottom" sideOffset={4} className="bg-slate-900 border-slate-800">
               {PRIORITIES.map((p) => <SelectItem key={p} value={p}>{p === "All" ? "All priority" : p}</SelectItem>)}
             </SelectContent>
           </Select>
@@ -382,7 +382,7 @@ export default function ComplaintsPage() {
                 <SelectTrigger className="bg-slate-950 border-slate-800" data-testid="edit-status-select">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="bg-slate-900 border-slate-800">
+                <SelectContent position="popper" side="bottom" sideOffset={4} className="bg-slate-900 border-slate-800">
                   <SelectItem value="Pending">Pending</SelectItem>
                   <SelectItem value="In Progress">In Progress</SelectItem>
                   <SelectItem value="Resolved">Resolved</SelectItem>

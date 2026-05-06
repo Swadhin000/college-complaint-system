@@ -54,9 +54,7 @@ export default function Layout() {
     <div className="h-full flex flex-col">
       <div className="px-6 py-6 border-b border-slate-800">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-md bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center">
-            <ShieldStar size={20} weight="duotone" className="text-emerald-400" />
-          </div>
+          <img src="/logo.jpg" alt="College Logo" className="h-9 w-auto object-contain" />
           <div>
             <div className="font-display font-semibold text-slate-50 leading-none">CampusDesk</div>
             <div className="label-caps mt-1 text-[10px]">Complaint Suite</div>
@@ -130,10 +128,9 @@ export default function Layout() {
               >
                 <ListIcon size={22} />
               </button>
-              <img src="/logo.jpg" alt="Synergy Logo" className="h-10 w-auto object-contain hidden sm:block" />
-              <div className="hidden md:block">
-                <div className="label-caps">College Portal</div>
-                <div className="font-display text-base text-slate-100">Welcome back, {user?.name?.split(" ")[0]}</div>
+              <div className="flex flex-col justify-center">
+                <div className="label-caps leading-none">College Portal</div>
+                <div className="font-display text-sm sm:text-base text-slate-100 mt-1">Welcome back, {user?.name?.split(" ")[0]}</div>
               </div>
             </div>
             <div className="flex items-center gap-3">

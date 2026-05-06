@@ -9,14 +9,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { toast } from "sonner";
 import { PaperPlaneTilt, UploadSimple, X, Image as ImageIcon, Video as VideoIcon, File as FileIcon } from "@phosphor-icons/react";
 
-const CATEGORIES = ["IT", "Hostel", "Academic", "Library", "Mess", "Transport"];
+const CATEGORIES = ["Women Safety", "Anti Ragging", "Security", "Infrastructure", "Medical Emergency", "Discipline", "Examination", "Others"];
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/jpg", "video/mp4", "video/quicktime"];
 
 export default function SubmitComplaintPage() {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
-  const [form, setForm] = useState({ title: "", description: "", category: "IT" });
+  const [form, setForm] = useState({ title: "", description: "", category: "Infrastructure" });
   const [files, setFiles] = useState([]);
   const [previews, setPreviews] = useState([]);
   const [submitting, setSubmitting] = useState(false);
@@ -123,7 +123,7 @@ export default function SubmitComplaintPage() {
             <SelectTrigger className="bg-slate-950 border-slate-800 h-11 text-slate-100" data-testid="complaint-category-select">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent className="bg-slate-900 border-slate-800 text-slate-100">
+            <SelectContent position="popper" side="bottom" sideOffset={4} className="bg-slate-900 border-slate-800 text-slate-100">
               {CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
             </SelectContent>
           </Select>

@@ -3,7 +3,7 @@ from dotenv import load_dotenv
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).parent
-load_dotenv(ROOT_DIR / ".env")
+load_dotenv(ROOT_DIR / ".env", override=True)
 
 import os
 import uuid
@@ -16,6 +16,9 @@ from datetime import datetime, timezone, timedelta
 from typing import List, Optional, Literal
 
 import shutil
+import smtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 from fastapi import FastAPI, APIRouter, HTTPException, Depends, Request, Query, BackgroundTasks, File, UploadFile, Form
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -141,8 +144,14 @@ def now_iso() -> str:
 # ---------- Models ----------
 RoleType = Literal["student", "staff", "admin"]
 StatusType = Literal["Pending", "In Progress", "Resolved"]
-CategoryType = Literal["IT", "Hostel", "Academic", "Library", "Mess", "Transport"]
+CategoryType = Literal["Women Safety", "Anti Ragging", "Security", "Infrastructure", "Medical Emergency", "Discipline", "Examination", "Others"]
 PriorityType = Literal["Critical", "High", "Medium", "Low", "Unrated"]
+
+
+class ContactIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    email: EmailStr
+    message: str = Field(min_length=1, max_length=5000)
 
 
 class RegisterIn(BaseModel):
@@ -150,6 +159,7 @@ class RegisterIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=6)
     role: Optional[RoleType] = "student"
+    official_id: Optional[str] = None
 
 
 class LoginIn(BaseModel):
@@ -251,6 +261,18 @@ async def register(body: RegisterIn):
 
     # Only allow self-registration as student or staff (not admin)
     role = body.role if body.role in ("student", "staff") else "student"
+
+    if role == "staff":
+        if not body.official_id:
+            raise HTTPException(status_code=400, detail="Official ID is required for staff registration")
+        
+        auth_user = await db.authorized_users.find_one({"official_id": body.official_id})
+        if not auth_user:
+            raise HTTPException(status_code=401, detail="Invalid Official ID")
+        
+        if auth_user.get("is_registered"):
+            raise HTTPException(status_code=400, detail="This Official ID is already registered")
+
     user_id = str(uuid.uuid4())
     user_doc = {
         "id": user_id,
@@ -258,9 +280,17 @@ async def register(body: RegisterIn):
         "email": email,
         "password_hash": hash_password(body.password),
         "role": role,
+        "official_id": body.official_id if role == "staff" else None,
         "created_at": now_iso(),
     }
     await db.users.insert_one(user_doc)
+
+    if role == "staff":
+        await db.authorized_users.update_one(
+            {"official_id": body.official_id},
+            {"$set": {"is_registered": True, "user_id": user_id}}
+        )
+
     token = create_access_token(user_id, email, role)
     user_out = UserOut(id=user_id, name=body.name, email=email, role=role, created_at=user_doc["created_at"])
     return AuthOut(token=token, user=user_out)
@@ -620,6 +650,52 @@ async def delete_user(uid: str, user: dict = Depends(require_roles("admin"))):
     return {"deleted": True}
 
 
+@api_router.post("/contact")
+async def contact_support(body: ContactIn):
+    """Send a contact support email using Gmail SMTP."""
+    sender_email = os.getenv("EMAIL")
+    app_password = os.getenv("PASSWORD")
+
+    if not sender_email or not app_password:
+        logger.error("Email credentials not configured in .env")
+        # Return success to frontend but log error internally to avoid exposing server config
+        # OR return error if user expects it. The prompt says "Return proper JSON response (success / error)"
+        raise HTTPException(
+            status_code=500, 
+            detail="Support email service is not configured. Please contact support.campusdesk@gmail.com directly."
+        )
+
+    try:
+        # Create message
+        msg = MIMEMultipart()
+        msg["From"] = sender_email
+        msg["To"] = "support.campusdesk@gmail.com"  # Hardcoded recipient as per frontend UI
+        msg["Subject"] = f"Contact Support: {body.name}"
+
+        email_content = f"""
+        Name: {body.name}
+        Email: {body.email}
+        
+        Message:
+        {body.message}
+        """
+        msg.attach(MIMEText(email_content, "plain"))
+
+        # Connect and send
+        # Using context manager for safe connection closing
+        with smtplib.SMTP("smtp.gmail.com", 587) as server:
+            server.starttls()
+            server.login(sender_email, app_password)
+            server.send_message(msg)
+
+        logger.info(f"Support email sent from {body.email}")
+        return {"message": "Message sent successfully!"}
+
+    except Exception as e:
+        logger.error(f"Failed to send email: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to send message: {str(e)}")
+
+
 @api_router.get("/")
 async def root():
     return {"message": "College Complaint Management API", "status": "ok"}
@@ -634,6 +710,7 @@ async def on_startup():
         await db.complaints.create_index("id", unique=True)
         await db.complaints.create_index("user_id")
         await db.complaints.create_index("status")
+        await db.authorized_users.create_index("official_id", unique=True)
     except Exception as exc:
         logger.exception("MongoDB startup failed while creating indexes")
         raise RuntimeError(
@@ -680,8 +757,44 @@ async def on_startup():
                 "created_at": now_iso(),
             })
 
+    # Seed authorized staff IDs
+    staff_ids = [f"STAFF{str(i).zfill(3)}" for i in range(1, 21)]
+    for sid in staff_ids:
+        if not await db.authorized_users.find_one({"official_id": sid}):
+            await db.authorized_users.insert_one({
+                "official_id": sid,
+                "role": "staff",
+                "is_registered": False
+            })
+            logger.info(f"Authorized staff ID seeded: {sid}")
+
+    # One-time migration: map old categories to new ones
+    await _migrate_categories()
+
     # One-time backfill: triage any complaints missing AI fields or stuck pending.
     asyncio.create_task(_backfill_ai_triage())
+
+
+async def _migrate_categories():
+    """Migrate old complaint categories to the new system."""
+    mapping = {
+        "IT": "Security",
+        "Hostel": "Infrastructure",
+        "Academic": "Examination",
+        "Library": "Others",
+        "Mess": "Infrastructure",
+        "Transport": "Discipline"
+    }
+    try:
+        for old, new in mapping.items():
+            res = await db.complaints.update_many(
+                {"category": old},
+                {"$set": {"category": new}}
+            )
+            if res.modified_count > 0:
+                logger.info(f"Migrated {res.modified_count} complaints from '{old}' to '{new}'")
+    except Exception as e:
+        logger.warning("Category migration failed: %s", e)
 
 
 async def _backfill_ai_triage():

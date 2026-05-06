@@ -5,12 +5,14 @@ const MAP = {
 };
 
 const CAT_MAP = {
-  IT:        "bg-violet-500/10 text-violet-300 border-violet-500/30",
-  Hostel:    "bg-rose-500/10 text-rose-300 border-rose-500/30",
-  Academic:  "bg-blue-500/10 text-blue-300 border-blue-500/30",
-  Library:   "bg-teal-500/10 text-teal-300 border-teal-500/30",
-  Mess:      "bg-orange-500/10 text-orange-300 border-orange-500/30",
-  Transport: "bg-fuchsia-500/10 text-fuchsia-300 border-fuchsia-500/30",
+  "Women Safety":        "bg-rose-500/15 text-rose-300 border-rose-500/30",
+  "Anti Ragging":       "bg-orange-500/15 text-orange-300 border-orange-500/30",
+  "Security":           "bg-amber-500/15 text-amber-300 border-amber-500/30",
+  "Infrastructure":     "bg-sky-500/15 text-sky-300 border-sky-500/30",
+  "Medical Emergency":  "bg-red-500/15 text-red-300 border-red-500/30",
+  "Discipline":         "bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30",
+  "Examination":        "bg-blue-500/15 text-blue-300 border-blue-500/30",
+  "Others":             "bg-slate-500/15 text-slate-300 border-slate-500/30",
 };
 
 export function StatusBadge({ status }) {
